@@ -1112,20 +1112,20 @@ defmodule Cldr.Math do
   defp round_digits(digits_t, %{scientific: true}), do: digits_t
   defp round_digits(digits_t, %{decimals: true}), do: digits_t
 
-  # rounded away all the decimals... return 0
-  # NOTE THESE IMPLY THAT ANY NUMBER LESS THAN ZERO THAT SHOULD ROUND TO 1
-  # WILL RETURN 0 which is not what we want!
+  # Zero has nothing to round
 
-  # defp round_digits(_, %{scientific: dp}) when dp <= 0, do: {[0], 1, 1}
-  # defp round_digits({_, place, _}, %{decimals: dp}) when dp + place <= 0, do: {[0], 1, 1}
+  defp round_digits({[0], _place, _sign} = digits_t, %{decimals: _dp}), do: digits_t
 
-  defp round_digits({_, place, _}, %{decimals: dp}) when dp + place <= 0 and place < 0 do
-    {[0], 1, 1}
-  end
+  # The rounding point is at or before the first significant digit, as
+  # in 0.6 rounded to 0 places or 0.006 rounded to 2 places. Pad with
+  # leading zeros so that a zero sits at the rounding point and the
+  # first significant digit decides the rounding. The result is either
+  # zero or one unit of the last place kept.
 
-  defp round_digits({_, place, _} = digits_t, %{decimals: dp} = options) when dp + place <= 0 do
-    # IO.inspect dp + place, label: "Round at"
-    {digits, place, sign} = do_round(digits_t, dp, options)
+  defp round_digits({digits, place, sign}, %{decimals: dp} = options) when dp + place <= 0 do
+    pad = 1 - dp - place
+    padded = {List.duplicate(0, pad) ++ digits, place + pad, sign}
+    {digits, place, sign} = do_round(padded, 0, options)
     {List.flatten(digits), place, sign}
   end
 
@@ -1144,13 +1144,6 @@ defmodule Cldr.Math do
       {l, [least_sig | [tie | rest]]} ->
         # IO.inspect {l, [least_sig | [tie | rest]]}, label: "Case 1"
         case do_incr(l, least_sig, increment?(sign == 1, least_sig, tie, rest, rounding)) do
-          [:rollover | digits] -> {digits, place + 1, sign}
-          digits -> {digits, place, sign}
-        end
-
-      {[] = l, [least_sig | []]} ->
-        # IO.inspect  {l, [least_sig | []]}, label: "Case 2"
-        case do_incr(l, least_sig, increment?(sign == 1, least_sig, 0, [], rounding)) do
           [:rollover | digits] -> {digits, place + 1, sign}
           digits -> {digits, place, sign}
         end
